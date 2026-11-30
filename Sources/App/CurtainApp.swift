@@ -201,8 +201,8 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         aboutItem.isEnabled = state == .open && !updater.isBusy
         permissionItem.isHidden = permissions.isTrusted
         permissionItem.isEnabled = !permissions.isTrusted && state == .open && !updater.isBusy
-        updateItem.isEnabled = state == .open && !updater.isBusy
-        updateItem.title = updater.isBusy ? String(localized: "Update in Progress…") : String(localized: "Check for Updates…")
+        updateItem.isEnabled = state == .open
+        updateItem.title = updater.isBusy ? String(localized: "Show Update Window…") : String(localized: "Check for Updates…")
         guardWarningItem.isHidden = state == .open || inputGuard.isActive
         // Quitting restores the screen, so it needs the same authentication as unlocking.
         statusItem.menu?.items.last?.isEnabled = state == .open

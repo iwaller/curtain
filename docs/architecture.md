@@ -77,6 +77,8 @@ The menu action starts closing without an intentional delay. [DisplayRefresher.s
 
 Updates use a compiled-in Ed25519 public key, verify the detached `Curtain.zip.sig` before unpacking, then validate app/helper code integrity and atomically replace the app. The private release key is never needed by an ordinary build or included in the app. Publishing tools and key backup instructions are documented in [releasing](operations/releasing.md).
 
+The menu can reopen the active update window. Update prompts use window-modal sheets. See [app maintenance](subsystems/app-maintenance.md).
+
 ## 修复对照后的状态
 
 跨应用角色、非激活面板、独立跨应用面板和 CoreGraphics 显示器捕获都没有通过全屏过渡覆盖，实验改动已回退。窗口轨迹确认至少一轮进入全屏时，遮罩随旧 Space 横向移走；当前源码只增加毫秒日志，尚未修复该问题。结果与后续路线边界见 [验证记录](verification.md)。

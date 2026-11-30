@@ -92,6 +92,7 @@ struct UpdateRelease: Decodable, Sendable {
     struct Asset: Decodable, Sendable {
         let name: String
         let browserDownloadUrl: String
+        let size: Int64?
     }
     let tagName: String
     let htmlUrl: String
@@ -113,6 +114,11 @@ struct UpdateRelease: Decodable, Sendable {
 
     func packageURL(source: UpdateSource) throws -> URL {
         try assetURL(named: "Curtain.zip", source: source)
+    }
+
+    var packageSize: Int64? {
+        guard let size = assets.first(where: { $0.name == "Curtain.zip" })?.size, size > 0 else { return nil }
+        return size
     }
 
     func signatureURL(source: UpdateSource) throws -> URL {

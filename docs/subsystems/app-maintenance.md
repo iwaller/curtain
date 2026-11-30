@@ -20,6 +20,8 @@ The updater authenticates releases using Ed25519 independently of Apple signing.
 
 ## 更新契约
 
+During an update, **Show Update Window** brings the current progress window and its attached sheet forward. The download bar uses received ZIP bytes and the release asset size. Older feeds can supply a total in the HTTP response. Verification has an indeterminate indicator. After the app swap, the updater clears its busy state before asking AppKit to terminate.
+
 - 仅菜单“检查更新…”触发检查；没有后台定时检查、静默下载或自动强制拉开幕布。发现新版后由用户选择下载安装、稍后或打开发布页面。
 - 只有 open 可检查/安装。整个检查、确认、下载、校验期间禁止新拉幕（包括菜单延迟调用）；closed、unlocking、recovering 禁止更新、关于和权限入口。原子交换前同步再次检查状态和取消标志。
 - Release metadata comes from `https://api.github.com/repos/iwaller/curtain/releases/latest`; pages and initial attachment URLs must belong to `https://github.com/iwaller/curtain/releases`. Only attachment downloads may redirect to the exact HTTPS hosts `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, on port 443. Credentials and fragments are rejected. Other configured servers retain the same-origin policy. TLS verification remains enabled.

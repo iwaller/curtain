@@ -3,9 +3,27 @@ import AppKit
 private final class UpdateNetworkPolicy: NSObject, URLSessionTaskDelegate, URLSessionDownloadDelegate, @unchecked Sendable {
     let source: UpdateSource
     let downloadLimit: Int64
-    init(source: UpdateSource, downloadLimit: Int64 = 256 * 1024 * 1024) {
+    private let onProgress: (@Sendable (Int64, Int64) -> Void)?
+
+    init(source: UpdateSource, downloadLimit: Int64 = 256 * 1024 * 1024,
+         onProgress: (@Sendable (Int64, Int64) -> Void)? = nil) {
         self.source = source
+        self.onProgress = onProgress
         self.downloadLimit = downloadLimit
+    }
+
+    private var observation: NSKeyValueObservation?
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard let onProgress else { return }
+        let limit = downloadLimit
+        observation = task.observe(\.countOfBytesReceived, options: [.new]) { transfer, _ in
+            if transfer.countOfBytesReceived > limit || transfer.countOfBytesExpectedToReceive > limit {
+                transfer.cancel()
+                return
+            }
+            onProgress(transfer.countOfBytesReceived, transfer.countOfBytesExpectedToReceive)
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -33,18 +51,26 @@ final class Updater {
     private(set) var isBusy = false
     private var task: Task<Void, Never>?
     private var progress: UpdateProgressWindow?
-    private var alert: NSAlert?
     private var terminationCompletion: (() -> Void)?
 
     func checkForUpdates() {
-        guard !isBusy, canUpdate() else { return }
+        guard canUpdate() else { return }
+        if isBusy {
+            progress?.present()
+            return
+        }
+        let window = UpdateProgressWindow()
+        window.onCancel = { [weak self] in self?.cancel() }
+        progress = window
         isBusy = true
+        window.present()
         onStateChange?()
         task = Task { [self] in
             var staging: URL?
-            var installed = false
+            var preserveStaging = false
+            var restartAfterCleanup = false
             defer {
-                if !installed, let staging { try? FileManager.default.removeItem(at: staging) }
+                if !preserveStaging, let staging { try? FileManager.default.removeItem(at: staging) }
                 progress?.close()
                 progress = nil
                 task = nil
@@ -52,7 +78,11 @@ final class Updater {
                 onStateChange?()
                 let completion = terminationCompletion
                 terminationCompletion = nil
-                completion?()
+                if let completion {
+                    completion()
+                } else if restartAfterCleanup {
+                    NSApp.terminate(nil)
+                }
             }
             var session: URLSession?
             defer { session?.invalidateAndCancel() }
@@ -66,10 +96,6 @@ final class Updater {
                 config.timeoutIntervalForResource = 180
                 let network = URLSession(configuration: config, delegate: UpdateNetworkPolicy(source: source), delegateQueue: nil)
                 session = network
-                let window = UpdateProgressWindow()
-                window.onCancel = { [weak self] in self?.cancel() }
-                progress = window
-                window.present()
                 var request = URLRequest(url: source.api)
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 let (data, response) = try await network.data(for: request)
@@ -80,13 +106,12 @@ final class Updater {
                       response.url.map(source.accepts) == true else { throw UpdateFailure.network }
                 let release = try UpdateRelease.parse(data, source: source)
                 guard let version = AppVersion(release.tagName) else { throw UpdateFailure.invalidRelease }
-                window.orderOut(nil)
                 if version <= current {
-                    _ = showAlert(title: String(localized: "Curtain Is Up to Date"), message: String(localized: "You have version \(currentVersionText)."), buttons: [String(localized: "OK")])
+                    _ = await showAlert(on: window, title: String(localized: "Curtain Is Up to Date"), message: String(localized: "You have version \(currentVersionText)."), buttons: [String(localized: "OK")])
                     return
                 }
                 let notes = String((release.body ?? "").prefix(1600)).split(whereSeparator: \.isNewline).prefix(6).joined(separator: "\n")
-                let choice = showAlert(title: String(localized: "Curtain \(version.description) Is Available"),
+                let choice = await showAlert(on: window, title: String(localized: "Curtain \(version.description) Is Available"),
                                        message: String(localized: "You have version \(currentVersionText). Curtain will restart after installation.") + "\n\n" + notes,
                                        buttons: [String(localized: "Download and Install"), String(localized: "Later"), String(localized: "Open Release Page")])
                 try Task.checkCancellation()
@@ -100,9 +125,13 @@ final class Updater {
                 let directory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                                             appropriateFor: app, create: true)
                 staging = directory
-                window.setStatus(String(localized: "Downloading Curtain \(version.description)…"))
+                let packageSize = release.packageSize
+                window.beginDownload(String(localized: "Downloading Curtain \(version.description)…"), expected: packageSize)
                 window.present()
-                let (download, downloadResponse) = try await network.download(from: url)
+                let downloadPolicy = UpdateNetworkPolicy(source: source) { received, expected in
+                    DispatchQueue.main.async { window.updateDownload(received: received, expected: packageSize ?? expected) }
+                }
+                let (download, downloadResponse) = try await network.download(from: url, delegate: downloadPolicy)
                 defer { try? FileManager.default.removeItem(at: download) }
                 try Task.checkCancellation()
                 guard (downloadResponse as? HTTPURLResponse)?.statusCode == 200,
@@ -112,6 +141,7 @@ final class Updater {
                 }
                 let zip = directory.appendingPathComponent("Curtain.zip")
                 try FileManager.default.moveItem(at: download, to: zip)
+                window.setStatus(String(localized: "Verifying Update…"))
                 let signatureNetwork = URLSession(configuration: config,
                                                   delegate: UpdateNetworkPolicy(source: source, downloadLimit: 4096), delegateQueue: nil)
                 defer { signatureNetwork.invalidateAndCancel() }
@@ -124,7 +154,6 @@ final class Updater {
                     throw UpdateFailure.invalidSignature
                 }
                 let signature = try Data(contentsOf: signatureDownload)
-                window.setStatus(String(localized: "Verifying Update…"))
                 let candidate = try await Task.detached {
                     try UpdatePackage.prepare(zip, signature: signature, into: directory,
                                               expected: version, current: current, publicKey: UpdateTrust.publicKey)
@@ -136,20 +165,19 @@ final class Updater {
                 do {
                     try UpdatePackage.exchange(app, with: candidate, permitted: canUpdate, afterSwap: relaunch.arm)
                 } catch UpdateFailure.rollback {
-                    installed = true // preserve the old bundle in staging if the OS refused rollback
+                    preserveStaging = true // preserve the old bundle in staging if the OS refused rollback
                     relaunch.cancel()
                     throw UpdateFailure.rollback
                 } catch {
                     relaunch.cancel()
                     throw error
                 }
-                installed = true
+                preserveStaging = true
+                restartAfterCleanup = true
                 window.setStatus(String(localized: "Restarting…"), cancellable: false)
-                NSApp.terminate(nil)
             } catch {
                 guard !Task.isCancelled else { return }
-                progress?.orderOut(nil)
-                let choice = showAlert(title: String(localized: "Could Not Update Curtain"), message: error.localizedDescription,
+                let choice = await showAlert(on: window, title: String(localized: "Could Not Update Curtain"), message: error.localizedDescription,
                                        buttons: [String(localized: "OK"), String(localized: "Open Release Page")])
                 if choice == .alertSecondButtonReturn,
                    let api = infoURL("CurtainReleasesAPIURL"), let page = infoURL("CurtainReleasesPageURL"),
@@ -169,26 +197,19 @@ final class Updater {
 
     private func cancel() {
         task?.cancel()
-        if let alert {
-            NSApp.abortModal()
-            alert.window.orderOut(nil)
-        }
+        if let progress, let sheet = progress.attachedSheet { progress.endSheet(sheet, returnCode: .abort) }
         progress?.setStatus(String(localized: "Cancelling…"), cancellable: false)
     }
 
     private var currentVersionText: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
     private func infoURL(_ key: String) -> URL? { (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap(URL.init(string:)) }
 
-    private func showAlert(title: String, message: String, buttons: [String]) -> NSApplication.ModalResponse {
+    private func showAlert(on window: NSWindow, title: String, message: String, buttons: [String]) async -> NSApplication.ModalResponse {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
         buttons.forEach { alert.addButton(withTitle: $0) }
-        self.alert = alert
-        NSApp.activate()
-        let response = alert.runModal()
-        self.alert = nil
-        return response
+        return await alert.beginSheetModal(for: window)
     }
 }
 
@@ -229,6 +250,8 @@ private final class RelaunchAfterUpdate {
 private final class UpdateProgressWindow: NSWindow {
     var onCancel: (() -> Void)?
     private let status = NSTextField(labelWithString: String(localized: "Checking for Updates…"))
+    private let indicator = NSProgressIndicator()
+    private var downloadTitle: String?
     private let cancelButton = NSButton(title: String(localized: "Cancel"), target: nil, action: nil)
 
     init() {
@@ -239,7 +262,6 @@ private final class UpdateProgressWindow: NSWindow {
         cancelButton.action = #selector(cancelClicked)
         cancelButton.bezelStyle = .rounded
         cancelButton.keyEquivalent = "\u{1b}"
-        let indicator = NSProgressIndicator()
         indicator.style = .bar
         indicator.isIndeterminate = true
         indicator.startAnimation(nil)
@@ -249,11 +271,51 @@ private final class UpdateProgressWindow: NSWindow {
         stack.alignment = .leading
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
+        indicator.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -stack.edgeInsets.right).isActive = true
         contentView = stack
         setContentSize(stack.fittingSize)
+        collectionBehavior.insert(.moveToActiveSpace)
+        center()
     }
 
-    func present() { center(); NSApp.activate(); makeKeyAndOrderFront(nil) }
-    func setStatus(_ text: String, cancellable: Bool = true) { status.stringValue = text; cancelButton.isEnabled = cancellable }
+    func present() {
+        NSApp.activate()
+        makeKeyAndOrderFront(nil)
+        attachedSheet?.makeKeyAndOrderFront(nil)
+    }
+
+    func beginDownload(_ title: String, expected: Int64?) {
+        setStatus(title)
+        downloadTitle = title
+        if let expected { updateDownload(received: 0, expected: expected) }
+    }
+
+    func updateDownload(received: Int64, expected: Int64) {
+        guard let title = downloadTitle else { return }
+        let detail: String
+        if expected > 0 {
+            let fraction = min(Double(received) / Double(expected), 1)
+            if indicator.isIndeterminate {
+                indicator.stopAnimation(nil)
+                indicator.isIndeterminate = false
+            }
+            indicator.doubleValue = fraction * indicator.maxValue
+            detail = fraction.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
+        } else {
+            detail = ByteCountFormatter.string(fromByteCount: received, countStyle: .file)
+        }
+        status.stringValue = "\(title)  \(detail)"
+    }
+
+    func setStatus(_ text: String, cancellable: Bool = true) {
+        downloadTitle = nil
+        status.stringValue = text
+        cancelButton.isEnabled = cancellable
+        if !indicator.isIndeterminate {
+            indicator.isIndeterminate = true
+            indicator.startAnimation(nil)
+        }
+    }
+
     @objc private func cancelClicked() { onCancel?() }
 }

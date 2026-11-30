@@ -58,7 +58,7 @@
 "Touch ID or login password" = "Touch ID or login password";
 "Unlock the privacy screen before checking for updates." = "Unlock the privacy screen before checking for updates.";
 "Unlock…" = "Unlock…";
-"Update in Progress…" = "Update in Progress…";
+"Show Update Window…" = "Show Update Window…";
 "Use Touch ID" = "Use Touch ID";
 "Verifying Update…" = "Verifying Update…";
 "Without this permission, the screen is hidden but local input is not blocked." = "Without this permission, the screen is hidden but local input is not blocked.";

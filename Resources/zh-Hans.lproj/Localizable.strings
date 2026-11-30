@@ -58,7 +58,7 @@
 "Touch ID or login password" = "触控 ID 或输入登录密码";
 "Unlock the privacy screen before checking for updates." = "请先解锁隐私屏，再检查更新。";
 "Unlock…" = "解锁…";
-"Update in Progress…" = "更新进行中…";
+"Show Update Window…" = "显示更新窗口…";
 "Use Touch ID" = "使用触控 ID";
 "Verifying Update…" = "正在校验更新…";
 "Without this permission, the screen is hidden but local input is not blocked." = "未授权时仅遮挡画面，不拦截本机输入。";

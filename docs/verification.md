@@ -710,3 +710,9 @@ Raw logs and prototype sources are in the ignored directory `artifacts/blackout-
 ## 2026-11-30 UU Remote blackout
 
 On the built-in M4 Pro display, the menu action issued the gamma write in 22 ms. Panel power fell from 2.15 W to 0.21 W in the first dark sample 1.4 seconds after the action, before the next input. The user confirmed that UU Remote continued to show and control the desktop. The sensor updates about once per second, which limits first-frame timing accuracy. Trials on a static desktop have also reproduced delayed blackout. External displays require separate testing.
+
+## 2026-11-30 Update window and restart
+
+A sample of the stalled process showed the update task inside AppKit termination, waiting for its own cleanup. An isolated app with fixture transport installed a signed replacement, exited with the updater idle, and relaunched the replacement through the real helper. A separate AppKit probe restored the existing progress window and its result sheet and cancelled a pending sheet on quit. The native progress bar had 24 pt margins on both sides in the cancelling state.
+
+A read-only download of the GitHub v0.1.1 ZIP reported intermediate percentages and reached 100 percent at 2,862,207 bytes, matching the release asset. This download test and the isolated install test exercised separate paths.
