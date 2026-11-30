@@ -223,8 +223,8 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func closeFromMenu() {
-        // Let the menu finish dismissing before the screen goes dark.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.close() }
+        log("close-requested menu")
+        close()
     }
 
     @objc private func unlockFromMenu() { beginUnlock(trigger: "menu") }

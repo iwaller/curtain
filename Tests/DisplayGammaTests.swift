@@ -10,6 +10,7 @@ final class SimulatedDisplayGamma: DisplayGamma {
     var ignored: Set<CGDirectDisplayID> = []
     var attempts: [CGDirectDisplayID] = []
     var restores = 0
+    var refreshes = 0
 
     func onlineDisplays() -> [CGDirectDisplayID]? { displays }
     func setBlack(_ display: CGDirectDisplayID) -> CGError {
@@ -19,6 +20,7 @@ final class SimulatedDisplayGamma: DisplayGamma {
         return .success
     }
     func isBlack(_ display: CGDirectDisplayID) -> Bool { black.contains(display) }
+    func forceRefresh() { refreshes += 1 }
     func restore() { restores += 1; black.removeAll() }
 }
 
@@ -90,10 +92,11 @@ enum DisplayGammaTests {
         blackout.onFailure = { [weak blackout] in failures += 1; blackout?.stop() }
         precondition(blackout.start() && driver.black == [1, 2])
         precondition(blackout.start() && driver.attempts == [1, 2])
+        precondition(driver.refreshes == 1) // Already-black verification writes nothing and needs no frames.
 
         driver.displays = [1, 2, 3]
         precondition(blackout.start()) // Relocking an already-black session must cover a newly attached display.
-        precondition(driver.black == [1, 2, 3] && driver.attempts == [1, 2, 3])
+        precondition(driver.black == [1, 2, 3] && driver.attempts == [1, 2, 3] && driver.refreshes == 2)
         driver.displays = [1, 3]
         blackout.refresh(reason: "test-detach")
         precondition(driver.attempts == [1, 2, 3] && failures == 0)
@@ -104,7 +107,7 @@ enum DisplayGammaTests {
         CFRunLoopAddCommonMode(CFRunLoopGetMain(), CFRunLoopMode(rawValue: tracking.rawValue as CFString))
         let until = Date().addingTimeInterval(0.16)
         while Date() < until { RunLoop.main.run(mode: tracking, before: until) }
-        precondition(driver.black.contains(1) && driver.attempts.last == 1)
+        precondition(driver.black.contains(1) && driver.attempts.last == 1 && driver.refreshes == 3)
 
         driver.black.remove(3)
         driver.failing.insert(3)

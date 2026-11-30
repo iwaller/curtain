@@ -67,6 +67,8 @@ Codex Computer Use
 
 显示管线边界为 [DisplayGamma.swift](../Sources/Shared/DisplayGamma.swift)：全部在线显示器均清零成功且读回全零才视为启动成功。运行中失效、首次拉上或回黑失败时，组件暂停监测、保留曲线和 lease，由 owner 先协调守护再恢复；收到 F 时进入 recovering，禁止提前回滚，守护退出后仍可统一收尾。CLI 无守护，立即回滚并退出 1。解锁界面依据屏幕快照布置；恢复 gamma 前核对快照和已排队的 F，Space 或屏幕拓扑改变后尝试回黑并作废旧认证。实际热插拔和过渡最初几帧仍需实体观察，不能由通知/巡检机制推断零闪露。
 
+The menu action starts closing without an intentional delay. [DisplayRefresher.swift](../Sources/Shared/DisplayRefresher.swift) requests frames after gamma writes. A successful readback does not establish physical blackout. See the [onset measurements](verification.md#2026-11-29-immediate-blackout-and-temporary-cover).
+
 [GammaLease.swift](../Sources/Shared/GammaLease.swift) 使用同一用户的持久锁文件与内核 flock，保证同时只有一个 Curtain gamma 控制者；未取得控制权的菜单栏/CLI 实例不能清零或恢复其他实例的曲线，CLI 拒绝启用返回 1。锁覆盖 gamma 实际生效区间，正常停止或进程结束时释放，不继承给 exec 子进程。
 
 组合回归为 `python3 scripts/test-recovery-gamma.py`：使用真实守护管道协议、模拟显示曲线及锁屏替身覆盖上述清理顺序；不修改实体 gamma、不请求真实锁屏。

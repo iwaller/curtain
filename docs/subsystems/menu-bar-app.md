@@ -17,7 +17,9 @@ The app now supports English and Simplified Chinese using native macOS language 
 | 解锁中 | 都不可用 | 先画全屏黑色背景窗口（鼠标穿透），再恢复 gamma；中间显示认证面板，自动发起 Touch ID |
 | 恢复中（recovering） | 都不可用 | 守护已提交故障恢复；保留仍有效曲线、lease 和背景窗口，暂停 gamma 巡检及解锁计时，等待系统锁屏/进程结束；守护退出后可统一清理 |
 
-“退出 Curtain”先拉开再退出。点击“开启隐私屏”后延迟 0.3 秒，等菜单收起再黑屏。
+“退出 Curtain”先拉开再退出。
+
+The menu action logs `close-requested menu` and starts closing immediately. The watchdog still has to become ready before gamma is written. Physical blackout may lag a successful readback. See the [onset measurements](../verification.md#2026-11-29-immediate-blackout-and-temporary-cover).
 
 ## 解锁
 

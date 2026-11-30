@@ -4,7 +4,7 @@ set -euo pipefail
 cd "${0:A:h:h}"
 mkdir -p build/module-cache
 xcrun swiftc -Osize -whole-module-optimization -module-cache-path build/module-cache -framework CoreGraphics \
-  Sources/Shared/DisplayGamma.swift Sources/Shared/GammaLease.swift Sources/Shared/GammaBlackout.swift Sources/Shared/Log.swift \
+  Sources/Shared/DisplayGamma.swift Sources/Shared/DisplayRefresher.swift Sources/Shared/GammaLease.swift Sources/Shared/GammaBlackout.swift Sources/Shared/Log.swift \
   Tests/DisplayGammaTests.swift -o build/display-gamma-tests
 ./build/display-gamma-tests
 # Hold the production ownership lock without changing gamma; the real CLI must refuse before CG calls.

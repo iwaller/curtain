@@ -95,15 +95,18 @@ final class GammaBlackout {
             log("gamma-unavailable reason=\(reason) no-online-displays")
             return false
         }
-        var success = true
+        var success = true, wrote = false
         for display in displays {
             if onlyIfNeeded && driver.isBlack(display) { continue }
             if onlyIfNeeded { reapplyCount += 1 }
             let result = driver.setBlack(display)
             let verified = driver.isBlack(display)
             log("gamma-zero reason=\(reason) display=\(display) result=\(result.rawValue) readback=\(verified ? "black" : "NOT-black")")
+            if result == .success { wrote = true }
             if result != .success || !verified { success = false }
         }
+        // Readback only reflects the stored table; a static panel may still show the desktop.
+        if wrote { driver.forceRefresh() }
         return success
     }
 

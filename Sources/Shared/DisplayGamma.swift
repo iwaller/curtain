@@ -6,11 +6,18 @@ protocol DisplayGamma {
     func onlineDisplays() -> [CGDirectDisplayID]?
     func setBlack(_ display: CGDirectDisplayID) -> CGError
     func isBlack(_ display: CGDirectDisplayID) -> Bool
+    /// Best effort: make the panel scan out the tables just written, even when nothing is redrawing.
+    func forceRefresh()
     func restore()
+}
+
+extension DisplayGamma {
+    func forceRefresh() {} // Simulated displays have no panel and must not open windows.
 }
 
 struct SystemDisplayGamma: DisplayGamma {
     private static let tableSize: UInt32 = 256
+    private let refresher = DisplayRefresher()
     private let zeros = [CGGammaValue](repeating: 0, count: Int(tableSize))
 
     func onlineDisplays() -> [CGDirectDisplayID]? {
@@ -42,5 +49,10 @@ struct SystemDisplayGamma: DisplayGamma {
         return (red.prefix(n) + green.prefix(n) + blue.prefix(n)).allSatisfy { $0 < 0.001 }
     }
 
-    func restore() { CGDisplayRestoreColorSyncSettings() }
+    func forceRefresh() { refresher.run() }
+
+    func restore() {
+        refresher.cancel()
+        CGDisplayRestoreColorSyncSettings()
+    }
 }

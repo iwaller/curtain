@@ -27,3 +27,7 @@ Codex 用 `cmd &` 启动 gamma 进程后，启动命令返回，进程随即消�
 ## 重启 Curtain 前先看状态
 
 2026-11-05 为换新版本直接 `pkill -TERM Curtain`，当时用户刚拉上幕布，进程退出后显示自动恢复，用户以为幕布“自己消失”。重启前先看 `~/Library/Logs/Curtain/curtain.log` 最后一条 `state` 行：处于 closed/unlocking 时先告诉用户，等用户同意或拉开后再重启。
+
+## 2026-11-25: A black gamma readback does not mean the panel is black
+
+On macOS 26.7.1 a gamma write can return success and read back as zero while the built-in panel stays lit for seconds (26 s in one run); restoration can be late too. Frames were being submitted meanwhile, so a plausible "no new frame" explanation was wrong, and a fix built on it shipped to the user without effect. Measure the panel (power, camera or on-site observation) before choosing a mechanism. See [verification](docs/verification.md#2026-11-25-delayed-blackout-after-the-menu-action).

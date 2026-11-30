@@ -56,6 +56,12 @@
 
 **边界：热插拔的首次亮屏可能早于系统通知和巡检，不能保证零帧闪露；HDR、镜像、不同厂商外屏与驱动均需实体观察。** 单屏应用截图、模拟多屏表的全零读回都不是多显示器实体隐私验收。驱动边界在 [DisplayGamma.swift](../../Sources/Shared/DisplayGamma.swift)，模拟验证为 `./scripts/test-display-gamma.sh`，不改变实体 gamma。
 
+### Forced refresh after a gamma write (2026-11-25)
+
+A gamma table can read back as zero while the physical desktop remains visible. After writing a table successfully, Curtain briefly animates a 2 pt click-through window on each screen. Its display link requests 120, 48, 120 and 24 Hz in succession. A new write restarts the sequence. Completion or a four-second deadline removes the windows. Restoring gamma cancels the burst.
+
+A capture may include a small flicker in the bottom-left corner. The simulated driver uses an empty refresh operation. Physical onset varies by session and display. See the [UU Remote measurement](../verification.md#2026-11-30-uu-remote-blackout) and the [earlier fixed-rate experiment](../verification.md#2026-11-25-delayed-blackout-after-the-menu-action).
+
 ## 同一用户的 gamma 控制权
 
 `GammaLease` 在 `~/Library/Application Support/Curtain/gamma.lock` 上持有非阻塞排他 flock；先取得控制权，才注册回调、设置曲线。菜单栏、实验 CLI、重复进程都使用同一路径，与 TMPDIR 无关。未取得控制权就拒绝启用，不调用全局 `CGDisplayRestoreColorSyncSettings`，避免退出时把另一实例的幕布拉开。CLI 的 gamma 启动/持续保护失败返回 1，参数错误返回 2，正常超时/信号清理保持原有成功退出语义。
