@@ -17,6 +17,8 @@
 
 ## 故障恢复
 
+If a protected session loses input blocking and cannot present or maintain a covered authentication UI, the controller commits recovery locally and closes its command pipe. The existing guardian treats EOF from a living parent as a fault and attempts to lock macOS before ending Curtain.
+
 - 使用单调运行时间判断心跳；约 10 秒无心跳、管道异常关闭或非法协议，视为故障。只处理自身的直接父进程，不接受命令行传入的目标 PID；每次破坏性操作前核对父子关系，防止旧 PID 被重用后误杀新进程。
 - 故障判定后先向专用回复管道写入 `F`，再请求锁屏。主程序后来恢复响应、恰好正常解锁/退出时，disarm 会读到 `F` 并延后清理；重复请求也不能取消已提交的恢复。正常退出代理和 SIGTERM 路径同样遵守该结果。
 - **守护不再主动 SIGSTOP 父进程。** 原实现会在守护随后崩溃时把父进程永久留在暂停状态；现保留父进程恢复执行及接收守护退出通知的机会。测试仍可从外部 SIGSTOP 模拟无响应，但那不是产品主动暂停。
@@ -33,4 +35,4 @@ macOS 没有公开的 AppKit 锁屏入口。此个人应用通过 `dlopen/dlsym`
 
 `python3 scripts/test-watchdog.py` 编译测试用锁屏替身与客户端，执行真实管道、心跳、暂停和结束进程测试；不会锁屏、改 gamma 或操作正在运行的 Curtain。替身只链接到 `build/watchdog-tests/`，生产 helper 没有跳过锁屏的测试开关。日志放 `artifacts/watchdog-tests/`。
 
-真实验收：说明恢复办法 → 拉上幕布 → 确认 Computer Use 截图与坐标输入 → `kill -STOP <Curtain pid>` → 约 10 秒后请求系统锁屏并结束 Curtain → 现场确认看到登录界面且能正常登录。还需单测正常解锁不锁系统、重复拉上/拉开、超过 5 分钟保持、UU 和整夜运行。
+For live acceptance, explain recovery before closing the curtain. Verify Computer Use screenshots and coordinate input, then suspend Curtain with `kill -STOP <Curtain pid>`. After about 10 seconds, check that the guardian requests a system lock and ends Curtain. Confirm on the physical display that the login screen appears and accepts login.还需单测正常解锁不锁系统、重复拉上/拉开、超过 5 分钟保持、UU 和整夜运行。

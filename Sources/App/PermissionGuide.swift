@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import QuartzCore
 
-/// Read-only permission polling. A change never installs/removes a tap in an existing session.
+/// Samples permission without prompting and notifies the controller when trust changes.
 @MainActor
 final class AccessibilityPermissionMonitor {
     private let trusted: () -> Bool

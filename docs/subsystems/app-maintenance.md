@@ -48,7 +48,8 @@ The About panel uses the English label `Commit` in both supported languages and 
 - Allow opens System Settings and retains the main guide window. The floating guide first tries a 440 x 104 pt strip outside Settings, then a 220 x 154 pt card outside it. If neither fits, the compact card sits on the left sidebar, keeping the right-side permission switches accessible. Placement uses the screen with the largest visible overlap with Settings and follows window changes every 0.5 seconds. Back returns to the main window; Hide Permission Guide dismisses only the floating flow and removes its observers/timer. The existing 0.72-second flight remains, with a direct placement under Reduce Motion. Leaving Settings hides the guide and stops polling (up to five seconds of initial startup retries); reactivation resumes it. No extra permission prompt, automatic authorization or application restart is introduced.
 - 拖动使用 Barlet 的整行快照及原始 bounds，拖出时原行留空、结束后恢复；不是单个图标从固定原点跟随。拖动期间暂停位置查询和跟随，避免原生拖放 run-loop 内重复抬升/移动面板。切走、返回、收起、授权成功均停止飞入 display link，避免残留动画回调。
 - 返回会重新显示主窗口；关闭主窗、主动收起或授权成功会清理拖动条、计时器和观察者。授权轮询不激活或重新弹出主窗；撤销权限后可从恢复显示的菜单入口重新打开。已打开的主窗在授权后显示确认状态；授权/撤销可在同一个主窗实例中切换，无灰色操作占位。
-- 每秒只读查询授权变化，刷新状态；授权/撤销不主动创建、移除或切换当前会话的输入 tap，不恢复 gamma、不弹窗口。下次正常拉幕时重新尝试创建 tap。缺权限时保留“只遮画面、不拦截输入”的降级行为；系统撤销既有 tap 的行为仍由 macOS 决定。
+- Permission polling refreshes the menu and guide. Revocation during a protected session triggers the same authenticated recovery as a failed tap. Granting permission during a visual-only session takes effect on the next close.
+- Each close attempt without permission offers the guide while the desktop is visible. **Hide Screen Only** opts into passive mouse monitoring for one session.
 - 拉幕前收起引导。closed/unlocking/recovering 或更新忙碌时不能显示引导或打开设置。授权后状态若未刷新，可先正常拉开幕布，再手动退出重开；不擅自重启隐私会话。
 
 ## Localization

@@ -49,7 +49,7 @@ To build a release without a signing certificate, run `CURTAIN_SIGN_IDENTITY=- .
 
 ## Usage
 
-1. Open Curtain and follow its permission guide to enable local input blocking. The permission is called **Accessibility** on macOS 26 and earlier; the app uses **Device Control and Data Access** wording on macOS 27 and later. Without permission, the screen can be hidden but local input is not blocked.
+1. Open Curtain and follow its permission guide to enable local input blocking. The permission is called **Accessibility** on macOS 26 and earlier; the app uses **Device Control and Data Access** wording on macOS 27 and later. If input blocking cannot start, Curtain keeps the desktop visible. If blocking fails during blackout, Curtain opens the unlock screen. Choose **Hide Screen Only** to continue with local input passing through for that session.
 2. Choose **Enable Privacy Screen** from the menu bar. A two-second grace period prevents the activation click from immediately opening the unlock screen.
 3. Move the mouse or press a key to show the unlock screen, then use Touch ID or your login password. For remote access, choose **Unlock…** from the menu.
 

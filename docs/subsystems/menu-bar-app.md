@@ -23,6 +23,8 @@ The menu action logs `close-requested menu` and starts closing immediately. The 
 
 ## 解锁
 
+If a protected session loses its input tap, Curtain presents or retains the unlock UI, reports the failure and suspends automatic reclose. Successful authentication ends the session. A Space or display change that invalidates coverage during this recovery invokes the guardian.
+
 - 唤出：拉上状态下，来源 PID 为 0 的鼠标移动/点击/滚动/按键（硬件事件）唤出解锁界面；合成事件（Codex、UU 等）只记录 `ignored-synthetic pid=…`，不唤出。鼠标事件无需权限；按键需辅助功能/输入监控授权，否则只有鼠标能唤出。菜单“解锁…”供 UU 远程使用。
 - 认证：Touch ID（`LAContext`，仅生物识别）或面板密码框（OpenDirectory `verifyPassword` 校验当前用户登录密码，不保存；失败后 1 秒冷却）。
 - 解锁中 20 秒无本地操作：先清零 gamma，再移除窗口（同时作废未完成的 Touch ID 弹窗），把焦点还给原应用，回到拉上状态。只有硬件事件（来源 PID 为 0）会重置计时；Codex 等 agent 的合成输入即使落到面板上也不续时，避免 agent 持续操作让解锁界面一直亮着。例外：从菜单“解锁…”打开时（UU 远程场景）任何输入都续时，因为远程键盘可能是合成事件；这种会话不自动弹 Touch ID，直接聚焦 Curtain 自带密码框（系统认证框关闭后会把激活权还给之前的应用，导致密码框收不到键盘）。

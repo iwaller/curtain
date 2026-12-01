@@ -716,3 +716,15 @@ On the built-in M4 Pro display, the menu action issued the gamma write in 22 ms.
 A sample of the stalled process showed the update task inside AppKit termination, waiting for its own cleanup. An isolated app with fixture transport installed a signed replacement, exited with the updater idle, and relaunched the replacement through the real helper. A separate AppKit probe restored the existing progress window and its result sheet and cancelled a pending sheet on quit. The native progress bar had 24 pt margins on both sides in the cancelling state.
 
 A read-only download of the GitHub v0.1.1 ZIP reported intermediate percentages and reached 100 percent at 2,862,207 bytes, matching the release asset. This download test and the isolated install test exercised separate paths.
+
+## 2026-11-30 Input blocking before blackout
+
+On macOS 26.7.1 the installed v0.1.2 logged eight close attempts with Accessibility unavailable. Each entered the closed state using the passive monitor. Physical mouse activity opened the unlock screen in a recorded session, which ended with successful password authentication. Earlier sessions had started the active input guard. The installed release used an ad-hoc signature and the local build used an Apple Development signature. The logs do not identify why macOS stopped trusting the app.
+
+The signed local build and packaged localization tests passed. An isolated Swift probe exercised the close-menu handler with simulated tap availability, alert choices, watchdog and display operations. Seven cases covered permission guidance, cancellation, explicit visual-only operation with and without permission, failure to enter block mode, and enabling block mode before blackout. Simulated display and guardian recovery tests passed. The active privacy session held the display lease, so the CLI ownership probe skipped. Physical keyboard suppression and wake with the repaired build still require an authorized on-device session.
+
+## 2026-12-01 Input guard review follow-up
+
+The signed local build passed packaging and native localization checks. Isolated controller simulations exercised watchdog-before-tap startup, abort and explicit visual-only selection, passive monitor failure, successful and failed reclose, automatic unlock presentation on tap loss, suppression of Escape and idle reclose, and guardian recovery for missing or stale display coverage. A separate tap probe simulated successful and failed re-enabling, the disable budget and a delayed notification from a previous session.
+
+Display and recovery simulations passed. The watchdog process test used a simulated system lock and a disposable parent to verify that an explicit fault denies disarm and terminates the client. The live curtain retained its gamma lease, so the real CLI ownership probe skipped. Physical keystrokes, tap revocation, actual lock presentation and UU interaction with this build still require on-device acceptance.

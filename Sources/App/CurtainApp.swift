@@ -43,11 +43,14 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// because remote keystrokes may not come from a hardware source.
     private var unlockFromMenuSession = false
 
+    private enum SessionInput { case blocking, visualOnly, requiresUnlock }
+    private var sessionInput = SessionInput.blocking
+
     private let blackout = GammaBlackout()
     private let sleepGuard = SleepGuard()
     private let unlockUI = UnlockUI()
     private var hardwareMonitor: HardwareActivityMonitor!
-    /// Swallows physical input while closed; falls back to `hardwareMonitor` without Accessibility.
+    /// Swallows physical input in protected sessions. Visual-only sessions use the passive monitor.
     private let inputGuard = InputGuard()
     private let recoveryWatchdog = RecoveryWatchdog()
     private let updater = Updater()
@@ -93,11 +96,7 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.hardwareActivity(kind: "\(type.rawValue)",
                                    isClick: [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type))
         }
-        inputGuard.onGaveUp = { [weak self] in
-            guard let self, self.state != .open else { return }
-            self.hardwareMonitor.start() // keep waking on mouse input even though nothing is blocked
-            self.refreshMenu()
-        }
+        inputGuard.onGaveUp = { [weak self] in self?.inputBlockingLost() }
         inputGuard.onHardwareEvent = { [weak self] type in
             self?.hardwareActivity(kind: "\(type.rawValue)",
                                    isClick: [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type))
@@ -125,6 +124,7 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.refreshMenu()
             if self.state == .open { self.permissionGuide.refresh(trusted: trusted) }
+            else if !trusted { self.inputBlockingLost() }
         }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -171,13 +171,7 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeItem = NSMenuItem(title: String(localized: "Enable Privacy Screen"), action: #selector(closeFromMenu), keyEquivalent: "")
         unlockItem = NSMenuItem(title: String(localized: "Unlock…"), action: #selector(unlockFromMenu), keyEquivalent: "")
         [closeItem, unlockItem].forEach { $0.target = self; menu.addItem($0) }
-        let inputWarning: String
-        if #available(macOS 27, *) {
-            inputWarning = String(localized: "Input blocking requires Device Control and Data Access permission")
-        } else {
-            inputWarning = String(localized: "Input blocking requires Accessibility permission")
-        }
-        guardWarningItem = NSMenuItem(title: inputWarning, action: nil, keyEquivalent: "")
+        guardWarningItem = NSMenuItem(title: String(localized: "Local input blocking is unavailable"), action: nil, keyEquivalent: "")
         guardWarningItem.isEnabled = false
         menu.addItem(guardWarningItem)
         permissionItem = NSMenuItem(title: String(localized: "Allow Input Blocking…"), action: #selector(showPermissionGuide), keyEquivalent: "")
@@ -278,6 +272,16 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func close() {
         guard state == .open, !updater.isBusy else { return }
+        permissions.refresh()
+        if permissions.isTrusted {
+            startSession(visualOnly: false)
+        } else if confirmVisualOnlySession() {
+            startSession(visualOnly: true)
+        }
+    }
+
+    private func startSession(visualOnly: Bool) {
+        guard state == .open, !updater.isBusy else { return }
         permissionGuide.dismiss()
         aboutPanel?.orderOut(nil)
         BackdropArt.prepare() // render the unlock-screen wallpaper while nobody is waiting for it
@@ -291,6 +295,18 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showCloseFailure(String(localized: "Could not prevent display sleep. Try again later."))
             return
         }
+        if visualOnly {
+            guard hardwareMonitor.start() else {
+                guard forceOpen(reason: "hardware-monitor-start-failed") else { return }
+                showCloseFailure(String(localized: "Physical mouse wake is unavailable. Try again later."))
+                return
+            }
+        } else if !inputGuard.setMode(.block) {
+            guard forceOpen(reason: "input-guard-start-failed") else { return }
+            if confirmVisualOnlySession() { startSession(visualOnly: true) }
+            return
+        }
+        sessionInput = visualOnly ? .visualOnly : .blocking
         guard blackout.start() else {
             guard forceOpen(reason: "gamma-start-failed") else { return }
             if blackout.startFailure == .ownershipUnavailable {
@@ -300,9 +316,6 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
-        if !inputGuard.setMode(.block) {
-            hardwareMonitor.start() // still wake on mouse input, without blocking
-        }
         if safetyTimeout > 0 {
             safetyTimer = Timer.scheduledTimer(withTimeInterval: safetyTimeout, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { _ = self?.forceOpen(reason: "dev-safety-timeout") }
@@ -310,6 +323,24 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         ignoreHardwareUntil = Date().addingTimeInterval(Self.closeGrace)
         setState(.closed, "menu grace=\(Self.closeGrace)s")
+    }
+
+    private func confirmVisualOnlySession() -> Bool {
+        permissions.refresh()
+        let needsPermission = !permissions.isTrusted
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Local input blocking is unavailable")
+        alert.informativeText = String(localized: "Keys can reach the active app while the screen is black. To unlock a visual-only session, move the physical mouse or use Unlock in the Curtain menu.")
+        if needsPermission { alert.addButton(withTitle: String(localized: "Allow Input Blocking…")) }
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: String(localized: "Hide Screen Only"))
+        NSApp.activate()
+        let choice = alert.runModal()
+        if needsPermission && choice == .alertFirstButtonReturn { showPermissionGuide() }
+        let hideOnly: NSApplication.ModalResponse = needsPermission ? .alertThirdButtonReturn : .alertSecondButtonReturn
+        guard choice == hideOnly else { return false }
+        log("input-guard visual-only selected")
+        return true
     }
 
     private func hardwareActivity(kind: String, isClick: Bool) {
@@ -326,15 +357,27 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func inputBlockingLost() {
+        guard sessionInput == .blocking, state == .closed || state == .unlocking else { return }
+        sessionInput = .requiresUnlock
+        idleTimer?.invalidate()
+        idleTimer = nil
+        inputGuard.stop()
+        log("input-guard lost; authentication required")
+        if state == .closed { beginUnlock(trigger: "input-guard-lost") }
+        unlockUI.showInputBlockingWarning()
+        refreshMenu()
+    }
+
     private func beginUnlock(trigger: String) {
         guard state == .closed, !blackout.isProtectionFailed else { return }
-        unlockFromMenuSession = trigger == "menu"
+        unlockFromMenuSession = trigger == "menu" || sessionInput == .requiresUnlock
         setState(.unlocking, trigger)
         let shown = unlockUI.show(autoBiometrics: !unlockFromMenuSession) { [weak self] in
             guard let self, self.state == .unlocking else { return false }
             guard self.unlockUI.displayLayoutIsCurrent else {
                 self.ignoreHardwareUntil = Date().addingTimeInterval(Self.closeGrace)
-                self.relock(reason: "display-configuration-changed-before-show")
+                self.relock(reason: "display-configuration-changed-before-show", coverageChanged: true)
                 return false
             }
             guard self.recoveryWatchdog.permitsUnlockPresentation() else {
@@ -344,18 +387,19 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.blackout.stop() // backdrop already covers the desktop
             // Physical input reaches the unlock screen from now on; until here it stays swallowed,
             // so the waking click cannot land on an app hidden behind the backdrop.
-            if self.inputGuard.isActive { self.inputGuard.setMode(.observe) }
+            if self.sessionInput == .blocking, !self.inputGuard.setMode(.observe) { self.inputBlockingLost() }
             return true
         }
         if shown {
             restartIdleTimer()
         } else if state == .unlocking {
-            setState(.closed, "unlock-ui-unavailable")
+            if sessionInput == .requiresUnlock { recoverWithoutUnlockUI() }
+            else { setState(.closed, "unlock-ui-unavailable") }
         }
     }
 
     private func restartIdleTimer() {
-        guard state == .unlocking else { return }
+        guard state == .unlocking, sessionInput != .requiresUnlock else { return }
         lastIdleRestart = Date()
         idleTimer?.invalidate()
         idleTimer = Timer.scheduledTimer(withTimeInterval: Self.unlockIdleTimeout, repeats: false) { [weak self] _ in
@@ -363,17 +407,28 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func relock(reason: String) {
+    private func relock(reason: String, coverageChanged: Bool = false) {
         guard state == .unlocking else { return }
         idleTimer?.invalidate()
         idleTimer = nil
+        if sessionInput == .blocking, !inputGuard.setMode(.block) { inputBlockingLost() }
+        if sessionInput == .requiresUnlock {
+            if coverageChanged { recoverWithoutUnlockUI() }
+            return
+        }
         guard blackout.start() else { // zero gamma before removing the backdrop
             forceOpen(reason: "gamma-relock-failed")
             return
         }
-        if inputGuard.isActive { inputGuard.setMode(.block) }
         unlockUI.hide()
         setState(.closed, reason)
+    }
+
+    /// The current backdrop cannot safely host authentication. Keep coverage during fault recovery.
+    private func recoverWithoutUnlockUI() {
+        setState(.recovering, "input-guard-lost unlock-coverage-unavailable")
+        recoveryWatchdog.requestRecovery()
+        if state == .recovering { _ = blackout.start() }
     }
 
     private func environmentChanged(reason: String, displaysChanged: Bool) {
@@ -384,7 +439,7 @@ final class CurtainController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Old frames/Space membership no longer prove coverage. Return to the display pipeline
             // before removing old windows; next wake builds the UI from a fresh screen snapshot.
             ignoreHardwareUntil = Date().addingTimeInterval(Self.closeGrace)
-            relock(reason: reason)
+            relock(reason: reason, coverageChanged: true)
         } else if state == .closed, displaysChanged {
             blackout.refresh(reason: reason)
         }

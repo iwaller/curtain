@@ -33,6 +33,12 @@ enum WatchdogClientTests {
             return
         }
         precondition(watchdog.start())
+        if CommandLine.arguments[2] == "request-recovery" {
+            watchdog.requestRecovery()
+            precondition(!watchdog.permitsUnlockPresentation() && !watchdog.stop())
+            RunLoop.main.run(until: Date().addingTimeInterval(6))
+            preconditionFailure("Explicit recovery must terminate the disposable client")
+        }
         if CommandLine.arguments[2] == "closed-command-channel" {
             RunLoop.main.run(until: Date().addingTimeInterval(1.4))
             precondition(failures == 0 && !watchdog.stop())

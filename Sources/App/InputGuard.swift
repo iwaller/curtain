@@ -16,11 +16,14 @@ final class InputGuard {
 
     /// Physical input worth reacting to (wake / unlock-screen activity). Called asynchronously on main.
     var onHardwareEvent: (@MainActor (CGEventType) -> Void)?
-    /// The tap kept being disabled and blocking was abandoned; the caller must wake by other means.
+    /// The tap could not recover. The controller must leave protected blackout.
     var onGaveUp: (@MainActor () -> Void)?
 
     private(set) var mode = Mode.off
-    var isActive: Bool { tap != nil && !gaveUp }
+    var isActive: Bool {
+        guard let tap, !gaveUp else { return false }
+        return CGEvent.tapIsEnabled(tap: tap)
+    }
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -46,16 +49,17 @@ final class InputGuard {
     ]
     private static let qKeyCode: Int64 = 12
 
-    /// Creates the tap (if needed) and switches mode. Returns false when the tap cannot be created
-    /// (no Accessibility permission); the caller then falls back to observing without blocking.
+    /// Creates the tap if needed. Entering a blocking session requires an enabled tap.
     @discardableResult
     func setMode(_ new: Mode) -> Bool {
         if new == .off { stop(); return true }
-        if tap == nil, !gaveUp, !create() { return false }
+        guard !gaveUp else { return false }
+        if tap == nil, !create() { return false }
+        guard let tap else { return false }
         if new != mode { log("input-guard mode \(mode.rawValue) -> \(new.rawValue)") }
         mode = new
         notifyPending = false
-        return !gaveUp
+        return CGEvent.tapIsEnabled(tap: tap)
     }
 
     func stop() {
@@ -93,6 +97,12 @@ final class InputGuard {
         // Main run loop on purpose: a hung main thread makes macOS disable the tap (fail open).
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        guard CGEvent.tapIsEnabled(tap: tap) else {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            CFMachPortInvalidate(tap)
+            log("input-guard unavailable tap-disabled")
+            return false
+        }
         self.tap = tap
         self.source = source
         log("input-guard started")
@@ -164,15 +174,21 @@ final class InputGuard {
     }
 
     private func handleDisabled(_ type: CGEventType) {
+        guard let tap, mode != .off, !gaveUp else { return }
         let now = Date()
         disables = disables.filter { now.timeIntervalSince($0) < 60 } + [now]
-        if disables.count > 5 {
-            gaveUp = true
-            log("input-guard gave-up disabled=\(disables.count) in 60s; input passes")
-            DispatchQueue.main.async { self.onGaveUp?() }
-            return
+        if disables.count <= 5 {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if CGEvent.tapIsEnabled(tap: tap) {
+                log("input-guard re-enabled after type=\(type.rawValue)")
+                return
+            }
         }
-        log("input-guard re-enable after type=\(type.rawValue)")
-        if let tap, mode != .off { CGEvent.tapEnable(tap: tap, enable: true) }
+        gaveUp = true
+        log("input-guard gave-up disabled=\(disables.count) type=\(type.rawValue)")
+        DispatchQueue.main.async {
+            guard self.gaveUp, self.tap === tap else { return }
+            self.onGaveUp?()
+        }
     }
 }

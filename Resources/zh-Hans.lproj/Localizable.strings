@@ -70,3 +70,8 @@
 "The update signature is missing or invalid. The current app has not been replaced." = "更新签名缺失或无效，当前应用未被替换。";
 
 "Hide Permission Guide" = "收起权限引导";
+"Local input blocking is unavailable" = "无法拦截本机输入";
+"Keys can reach the active app while the screen is black. To unlock a visual-only session, move the physical mouse or use Unlock in the Curtain menu." = "黑屏时，按键仍可能输入到当前应用。「仅遮挡画面」模式下，请移动实体鼠标或从 Curtain 菜单选择「解锁」。";
+"Hide Screen Only" = "仅遮挡画面";
+"Physical mouse wake is unavailable. Try again later." = "无法通过实体鼠标唤醒解锁界面，请稍后再试。";
+"Input blocking stopped. Unlock to continue." = "本地输入拦截已停止，请解锁后重新拉幕。";

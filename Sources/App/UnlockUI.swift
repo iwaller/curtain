@@ -376,6 +376,10 @@ final class UnlockUI: NSObject, NSTextFieldDelegate {
         return nil
     }
 
+    func showInputBlockingWarning() {
+        statusLabel?.stringValue = String(localized: "Input blocking stopped. Unlock to continue.")
+    }
+
     func controlTextDidChange(_ notification: Notification) {
         let empty = passwordField?.stringValue.isEmpty ?? true
         if !verifying { submitButton?.isHidden = empty }

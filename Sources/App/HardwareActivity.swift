@@ -14,8 +14,8 @@ final class HardwareActivityMonitor {
         self.onHardwareEvent = onHardwareEvent
     }
 
-    func start() {
-        guard monitor == nil else { return }
+    func start() -> Bool {
+        guard monitor == nil else { return true }
         loggedSyntheticPIDs.removeAll()
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                                            .scrollWheel, .keyDown, .flagsChanged]
@@ -23,6 +23,7 @@ final class HardwareActivityMonitor {
             MainActor.assumeIsolated { self?.handle(event) }
         }
         log("hardware-monitor started available=\(monitor != nil)")
+        return monitor != nil
     }
 
     func stop() {

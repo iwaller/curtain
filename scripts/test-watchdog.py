@@ -138,6 +138,13 @@ with tempfile.TemporaryDirectory(dir=ARTIFACTS) as tmp:
                     p.kill(); p.wait()
                 wait_gone(helper_pid)
 
+    marker = Path(env['CURTAIN_TEST_LOCK_MARKER'])
+    marker.unlink(missing_ok=True)
+    env['CURTAIN_TEST_LOCK_RESULT'] = 'locked'
+    recovered = subprocess.run([str(client), str(helper), 'request-recovery'], env=env, timeout=7)
+    assert recovered.returncode == -signal.SIGKILL and marker.exists()
+    print('PASS explicit recovery commits, simulates locking and terminates the disposable client', flush=True)
+
     for mode in ('late-disarm', 'recovery-helper-death'):
         Path(env['CURTAIN_TEST_LOCK_MARKER']).unlink(missing_ok=True)
         env['CURTAIN_TEST_LOCK_RESULT'] = 'hung'

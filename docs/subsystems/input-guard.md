@@ -44,9 +44,9 @@
 0. **系统锁屏时绝不拦截。** 实测锁屏界面的密码输入也经过会话层 tap。收到 `com.apple.screenIsLocked` 立即停用 tap（随强制拉开一起）；回调里再查一次会话字典 `CGSSessionScreenIsLocked`，锁屏期间一律放行，作为第二道保险。
 
 1. **tap 放在主线程 run loop。** 主线程卡住时回调超时，系统自动禁用 tap（`tapDisabledByTimeout`），输入恢复。不放到独立线程，否则主线程卡死、界面不响应时仍在拦截，人会被挡在外面。
-2. 收到 `tapDisabledByTimeout` / `tapDisabledByUserInput`：主线程正常时重新启用并记日志；连续多次被禁用则放弃拦截，菜单显示警告。
+2. Curtain checks whether the tap actually re-enabled after a disable notification. A failed retry, a sixth disable in 60 seconds, or observed permission loss ends protected blackout and requires authentication. The monitor in an explicitly visual-only session must register before blackout.
 3. **进程退出（崩溃、被结束）**：tap 随进程消失，gamma 由系统恢复。
-4. **缺少辅助功能权限**：tap 创建失败时仍可拉上（只遮画面），菜单显示“未拦截键盘鼠标（缺少辅助功能权限）”，日志记录。
+4. If the active tap cannot start, the screen stays visible. The user can cancel, open the permission guide when authorization is missing, or explicitly choose **Hide Screen Only** for this session. The last option allows local input through and uses passive mouse monitoring for wake.
 5. **安全输入**：其他应用开启安全键盘输入（终端的 Secure Keyboard Entry、密码管理器等）时，tap 看不到键盘事件，按键会穿透。只记录为已知限制。
 
 ## 去掉 5 分钟兜底后的恢复路径
@@ -64,7 +64,7 @@
 
 ## 权限与签名
 
-2026-11-06：辅助功能由[权限引导](app-maintenance.md)说明、打开系统设置并支持拖入当前应用，首次引导可跳过。缺权限时不创建主动 tap、不弹第二份系统提示；仍保持画面遮挡与原鼠标唤醒降级。只读轮询授权变化，当前会话不主动切换 tap 模式；下次拉幕重新尝试。
+2026-11-06：辅助功能由[权限引导](app-maintenance.md)说明、打开系统设置并支持拖入当前应用，首次引导可跳过。
 
 - 主动 tap 需要“辅助功能”权限。有了权限，键盘也能唤出解锁界面（现在只认鼠标）。
 - 构建优先已有 Apple Development 证书，缺失时回退 ad-hoc，可用 CURTAIN_SIGN_IDENTITY 覆盖。ad-hoc 重编后权限可能失效，需重新拖入授权；稳定开发者签名及安装路径有助于保留权限。自动更新只接受与当前运行代码同 Team 的 Apple 开发者签名，自签名/ad-hoc 不能自动安装。
@@ -86,10 +86,10 @@
 
 ## 实现说明（2026-11-06）
 
-- `InputGuard.setMode(.block)` 在拉上时创建 tap；创建失败（无辅助功能权限）时退回原全局鼠标监听，只遮画面，菜单显示警告。
+- Curtain checks permission before starting the watchdog. Once the watchdog and sleep assertion are ready, it creates the active tap directly in block mode and verifies it before writing gamma. A failed attempt releases startup resources before offering the visual-only choice.
 - 唤醒：closed 下第一个被吞掉的实体事件异步通知控制器，进入解锁界面；背景画好、gamma 恢复后（`ready`）才切到 `.observe`，此前的点击仍被吞掉。
 - Ctrl、Cmd 单独按下或组合（不含其他修饰键）的 flagsChanged 放行且不唤醒，Ctrl+Cmd+Q 的 keyDown 放行；其他修饰键会唤醒。
 - 所有抬起事件（keyUp、mouseUp）放行，避免卡键。
-- 回黑（20 秒、取消、Esc）时先清零 gamma，再切回 `.block`。
+- A protected reclose requires a working block-mode tap before writing gamma and hiding the authentication UI. If blocking fails, authentication stays available and idle or Escape cannot reclose. If the backdrop cannot be shown or loses display/Space coverage in this state, the watchdog attempts a system lock and terminates Curtain.
 - 解锁界面期间 tap 也看得到点在 Curtain 控件上的点击；只有控件以外的实体点击才重新发起 Touch ID。
-- 被系统禁用（超时/用户输入）时重新启用；60 秒内超过 5 次则放弃拦截（放行），记日志。
+- A delayed failure callback is bound to the tap that received the disable event. It cannot end a newer session.

@@ -95,6 +95,14 @@ final class RecoveryWatchdog {
         return true
     }
 
+    /// EOF requests the existing lock-before-exit recovery path for a live parent.
+    func requestRecovery() {
+        guard let child = process, child.isRunning else { failed(); return }
+        markRecoveryCommitted()
+        input?.closeFile()
+        input = nil
+    }
+
     /// Presentation keeps the guardian alive, but must not unblank after an already queued F.
     func permitsUnlockPresentation() -> Bool {
         guard let child = process, child.isRunning, !recoveryCommitted, let output else { return false }
